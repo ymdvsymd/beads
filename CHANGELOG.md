@@ -961,6 +961,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A bead assigned only by name closes for anyone (names are labels).**
+  `bd close` refused every actor but the assignee, without `--force`, whatever
+  the bead's status, so a bead created with `bd create -a agent-x` (or given
+  an assignee by `bd assign` while open) and never claimed could be closed
+  only by an actor named `agent-x`. Behind a gateway that stamps the caller's
+  verified subject as the actor (Beads Cloud), no actor ever equals a plain
+  name, so nobody could close such a bead. The assignee check now guards a
+  live claim only: a bead that is `in_progress` or `hooked` still refuses an
+  unforced close by anyone but its holder, as before, and a bead in any other
+  status closes for anyone. It is the same rule on every route (a local
+  workspace, a proxied server, and `bd serve` with its batch close and
+  `applyBatch` close items), and `--force` and the template and pin refusals
+  are unchanged. (OPS-1413)
+
 - **`bd show` reads a selector holding `/` as a BDP path id, and refuses
   `ID@REV` on a bd ID.** A selector with `/` (`issues/team-a/bd-42`, pinned
   as `issues/team-a/bd-42@REV`) is read with BDP `get` from a workspace
@@ -2023,6 +2037,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   write skipped its backup. The proxied route already skipped the backup for
   a preview.
 
+- **`bd epic status` lists every open epic** (#5720). It showed only epics
+  with at least one parent-child child, so an epic with no linked children
+  was silently missing, including one whose only issues were created with
+  `--id <epic>.1` and never linked. Each non-closed epic now appears once;
+  one with no linked children shows `0/0 children closed (0%)` and is never
+  eligible for closure. Counts still come from parent-child dependencies
+  only (`bd children` also lists dotted-ID issues by their ID, so the two can
+  differ); link a child with `bd create --parent` or `bd dep add <child>
+  <epic> --type parent-child`. `bd epic close-eligible`, `bd mol stale` and
+  `bd doctor` still act only on eligible epics. Library callers:
+  `GetEpicsEligibleForClosure` now returns a `{0, 0, false}` row for each
+  childless open epic as well, on both backends; code that treated every row
+  as closeable must filter on `EligibleForClose`.
+
 - **`bd vc merge --strategy ours|theirs` concludes a merge whose only
   problem is a foreign-key violation** (#4992 follow-up). A merge with no row
   conflict can still stop on a foreign-key cascade violation, for example
@@ -2540,6 +2568,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   choosing the new one would add settings reads to every miss. Builds on
   #8144 by kyoto-bonsai.
 
+- A database that crossed migration 0059 on a Dolt engine with
+  dolthub/dolt#11886 (dolt before 2.4.0, or bd's embedded engine before the
+  same fix) no longer keeps the wrong `is_blocked` flags it left, which hid
+  unblocked issues from `bd ready` or showed blocked ones. Migration 0075
+  records the repair and the clone-local step after it recomputes every flag
+  and commits issues, dependencies and metadata together; a repair left
+  unfinished, or pulled from a peer before its repair commit, finishes on
+  the next open that migrates (in embedded mode a read command too) with
+  no new consent, after one `bd dolt commit` when the pass was killed
+  during its recompute. Each clone recomputes its own wisps once. The
+  repair writes no mutation journal rows, so journal consumers must
+  refresh their readiness snapshot, and its count is flag flips, not rows
+  0059 broke.
+  [Upgrading](docs/getting-started/upgrading.md) covers the clone-local wisp
+  limitation and the `bd recompute-blocked` remedy for v1.3.4 and earlier
+  (#7037).
 - With `export.git-add` on, the pre-commit export now lands in commits made
   with `git commit -- <paths>`, `-a`, `-i` or `-p`. It used to stage into
   `.git/index`, whose lock the commit holds, so it was skipped with
