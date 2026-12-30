@@ -2118,6 +2118,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The remote-migrate stop for a clone behind its remote names a pull that
+  runs under `dolt.local-only`
+  ([#8995](https://github.com/gastownhall/beads/issues/8995)).** Under
+  `dolt.local-only` the stop said to run `bd dolt pull`, which prints
+  `Nothing to pull.` there, so following it led back to the same stop. It now
+  names `BD_DOLT_LOCAL_ONLY=false bd dolt pull`, as the adopt stops do, in its
+  text, its `--json` option, `expected` and `hint`, and the upgrade notice
+  (`... --global` under `--global`). No key or the shape of the `--json` block
+  changes, and without `dolt.local-only` the stop is unchanged.
+
+- **The remote-migrate `--json` options and agent directive no longer send a
+  clone that has a database to `bd bootstrap`.** The adopt option of the plain
+  adopt stop, of the adopt-fast-forward stop when this bd's pull cannot
+  fast-forward the clone, and of the stop shown with the smart gate off ran
+  `bd bootstrap`, which never replaces an existing database, and the plain
+  adopt `hint` and `expected` described a destructive re-clone. Those options
+  now carry an empty `commands` list, because the pull that adopts runs with
+  the bd release the clone was upgraded from, which bd cannot name; the
+  option's `risk` and the `hint` say so. No key or the shape of the block
+  changes. The fork-skew option is unchanged.
+
+- **The remote-migrate stop shown with the smart gate off no longer ends on
+  `bd bootstrap` for a clone that has a database.** `bd bootstrap` never
+  replaces an existing database, so that remedy did nothing where it was
+  printed, and pushing first is refused once the remote holds the migration.
+  With `BD_SMART_GATE=0` the stop names `bd dolt pull` with the bd release the
+  clone was upgraded from, as the plain adopt stop does. Its first line is
+  unchanged.
+
+- **The remote-migrate stop for a clone with work of its own names a pull
+  that adopts the migration.** When another clone had migrated and pushed
+  the remote and this clone had unpushed commits or uncommitted changes (such
+  as the commit `bd init --remote` leaves), the stop said to run
+  `bd bootstrap`, which never replaces an existing database, and to push
+  first, which is refused once the remote holds the migration. It now says to
+  run `bd dolt pull` with the bd release the clone was upgraded from, which
+  merges the migrated database with the clone's own work, and to save a copy
+  with that release first: the pull runs on the server host in proxied-server
+  mode, and with `BD_DOLT_LOCAL_ONLY=false` under `dolt.local-only`. Its first
+  line is unchanged. The notice printed on the first command after an upgrade
+  names the same pull for this stop instead of `bd bootstrap`, and under
+  `--global` the hint after the stop names that pull with `--global` instead
+  of a migrate step; the `--json` risk and hint give the older release's
+  export and pull the same flag. The adopt-fast-forward stop, when the remote
+  is not at this bd's schema, names the same older release's pull, which
+  fast-forwards the clone, in its text and notice instead of `bd bootstrap`.
+
+- **A claim handed to another worker can be reclaimed again
+  ([#8996](https://github.com/gastownhall/beads/issues/8996)).** Handing an
+  in-progress issue over with `bd update --assignee` drops the old holder's
+  lease. When the new holder then ran `bd update --claim`, bd answered
+  success but granted no lease, so if that worker died before its first
+  heartbeat, `bd reclaim` never took the issue back. The claim now grants the
+  missing lease, on every backend. It records no history, and does not renew
+  a lease the holder already has.
+
 - **`bd auth status` reports the saved login it sends
   ([#9004](https://github.com/gastownhall/beads/issues/9004)).** A login that
   `bd remote login` saved for the server's URL is sent ahead of the
@@ -2261,6 +2317,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is a remote-migrate stop or the migration-consent refusal (`refresh_error`
   under `--json`). On a bd-owned server, any open that fast-forwards to a
   migrated remote now rebuilds its connection pool, as a migrating open does.
+
+- **In embedded mode, a `bd dolt pull` refusal no longer asks for a fetch it
+  skipped to be fixed.** The pull's open does not fetch an `origin` that is
+  also a federation peer with stored credentials, and every pull skips it the
+  same way. The refusal now says so and names the fetch that works: run
+  `bd federation status --peer origin` with the bd release the database was
+  last used with, then `bd dolt pull` again (`refresh_error` under `--json`
+  says the fetch was skipped). The note for a failed fetch is unchanged.
 
 - **Migrate remedies name `bd migrate schema --force`, the forced verb every
   topology accepts ([#8975](https://github.com/gastownhall/beads/issues/8975)).**
@@ -3972,6 +4036,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   server may serve it (a server you run over `.beads/dolt` on a unix
   socket, `::1` or TLS); the error now says bd cannot confirm that it does.
   The exit status and the `bd dolt remote add` remedy are unchanged.
+- **bd prints a remote URL without its credentials, and warns when it
+  records one that has them.** `bd dolt remote add origin <url>`, `bd init`,
+  `bd bootstrap`, and `bd dolt push` or `bd sync` adopting the git origin
+  record the URL as `sync.remote` in `.beads/config.yaml`, which git tracks;
+  when the URL may contain credentials, they now say so on stderr (where git
+  tracks the file: not in a stealth workspace) and suggest supplying them
+  through the environment or a git credential helper. The sync remote, Dolt
+  and federation remotes, the git origin and upstream, and multi-repo remote
+  URLs are printed without credentials everywhere bd shows them, `--json`
+  included (for example `bd dolt remote add`, `bd dolt remote list`,
+  `bd context`, `bd config get` and `validate`, the adoption prompt and
+  refusal, and init and bootstrap). The URL is still stored as given.
 - **`bd dolt remote reset-data` no longer leaves a git-backed remote without
   its Dolt data when the workspace pushes through a Dolt sql-server.** It
   deleted the remote's Dolt data refs and then force-pushed through the
